@@ -17,10 +17,13 @@ USERNAME = "itadmin@theproindia.com"  # Replace with your actual username
 PASSWORD = "k4jbYo5^"  # Replace with your actual password
 BASE_URL = "https://www.examtopics.com"
 LOGIN_URL = f"{BASE_URL}/login/"
+Exam_Paper = "az-305"  # Change to "AZ-305" if needed
+page_count = 6  # Total number of pages to scrape
 # EXAM_BASE_URL = f"{BASE_URL}/exams/microsoft/az-305/view/"
-EXAM_BASE_URL = f"{BASE_URL}/exams/microsoft/az-400/view/"
+EXAM_BASE_URL = f"{BASE_URL}/exams/microsoft/{Exam_Paper}/view/"
+CUSTOM_VIEW_URL = f"{BASE_URL}/exams/microsoft/{Exam_Paper}/custom-view/"
 OUTPUT_DIR = Path("examtopics_output")
-FINAL_PDF = "AZ-400_Complete_Exam.pdf"
+FINAL_PDF = f"{Exam_Paper}_Complete_Exam.pdf"
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -109,6 +112,40 @@ class ExamTopicsScraper:
             logger.error(f"Login error: {str(e)}")
             return False
     
+    async def configure_session_settings(self):
+        """Configure session settings to show 50 questions per page."""
+        logger.info("Configuring session settings...")
+        
+        try:
+            # Navigate to custom view page
+            await self.page.goto(CUSTOM_VIEW_URL, wait_until='domcontentloaded', timeout=60000)
+            await self.page.wait_for_timeout(3000)
+            
+            # Wait for the question count slider to be visible
+            await self.page.wait_for_selector('#QuestionCount', timeout=30000)
+            
+            # Set the slider to maximum value (50)
+            await self.page.evaluate("""
+                const slider = document.querySelector('#QuestionCount');
+                slider.value = '50';
+                slider.dispatchEvent(new Event('input', { bubbles: true }));
+                updatePerPageInput('50');
+            """)
+            
+            logger.info("Set question count to 50")
+            await self.page.wait_for_timeout(1000)
+            
+            # Click the save button
+            await self.page.click('button[type="submit"]:has-text("Set Session Settings")')
+            await self.page.wait_for_timeout(3000)
+            
+            logger.info("Session settings saved successfully")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Failed to configure session settings: {str(e)}")
+            return False
+    
     async def reveal_all_solutions(self):
         """Click all 'Reveal Solution' buttons on the current page."""
         try:
@@ -193,8 +230,8 @@ class ExamTopicsScraper:
     async def scrape_all_pages(self):
         """Scrape all pages from 1 to 58."""
         pdf_files = []
-        
-        for page_num in range(1, 58):  # 1 to 57 inclusive
+
+        for page_num in range(1, page_count + 1):  # 1 to 57 inclusive
             try:
                 pdf_path = await self.scrape_page(page_num)
                 if pdf_path:
@@ -267,6 +304,11 @@ class ExamTopicsScraper:
             # Login
             if not await self.login():
                 logger.error("Failed to login. Please check your credentials.")
+                return False
+            
+            # Configure session settings
+            if not await self.configure_session_settings():
+                logger.error("Failed to configure session settings.")
                 return False
             
             # Scrape all pages
