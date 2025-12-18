@@ -6,23 +6,27 @@ Automates scraping of protected content from ExamTopics AZ-305 pages.
 
 import asyncio
 import os
-import time
 from pathlib import Path
+from typing import List, Optional
+
+from dotenv import load_dotenv
 from playwright.async_api import async_playwright
 from PyPDF2 import PdfMerger
 import logging
 
-# Configuration
-USERNAME = "itadmin@theproindia.com"  # Replace with your actual username
-PASSWORD = "k4jbYo5^"  # Replace with your actual password
-BASE_URL = "https://www.examtopics.com"
+# Load environment variables from .env (if present)
+load_dotenv()
+
+# Configuration (use environment variables when available)
+USERNAME = os.getenv("EXAM_USERNAME", "your_username_here")
+PASSWORD = os.getenv("EXAM_PASSWORD", "your_password_here")
+BASE_URL = os.getenv("EXAM_BASE_URL", "https://www.examtopics.com")
 LOGIN_URL = f"{BASE_URL}/login/"
-Exam_Paper = "az-305"  # Change to "AZ-305" if needed
-page_count = 6  # Total number of pages to scrape
-# EXAM_BASE_URL = f"{BASE_URL}/exams/microsoft/az-305/view/"
+Exam_Paper = os.getenv("EXAM_PAPER", "az-305")
+page_count = int(os.getenv("EXAM_PAGE_COUNT", "6"))
 EXAM_BASE_URL = f"{BASE_URL}/exams/microsoft/{Exam_Paper}/view/"
 CUSTOM_VIEW_URL = f"{BASE_URL}/exams/microsoft/{Exam_Paper}/custom-view/"
-OUTPUT_DIR = Path("examtopics_output")
+OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", "examtopics_output"))
 FINAL_PDF = f"{Exam_Paper}_Complete_Exam.pdf"
 
 # Setup logging
@@ -229,21 +233,21 @@ class ExamTopicsScraper:
     
     async def scrape_all_pages(self):
         """Scrape all pages from 1 to 58."""
-        pdf_files = []
+        pdf_files: List[str] = []
 
-        for page_num in range(1, page_count + 1):  # 1 to 57 inclusive
+        for page_num in range(1, page_count + 1):
             try:
                 pdf_path = await self.scrape_page(page_num)
                 if pdf_path:
                     pdf_files.append(pdf_path)
-                
+
                 # Small delay between pages to be respectful
                 await self.page.wait_for_timeout(1000)
-                
+
             except Exception as e:
                 logger.error(f"Error processing page {page_num}: {str(e)}")
                 continue
-        
+
         return pdf_files
     
     def merge_pdfs(self, pdf_files):
@@ -340,17 +344,26 @@ class ExamTopicsScraper:
 async def main():
     """Main entry point."""
     # Validate credentials
-    if USERNAME == "your_username_here" or PASSWORD == "your_password_here":
-        print("❌ Please update USERNAME and PASSWORD variables in the script!")
+    missing = []
+    if USERNAME in (None, "", "your_username_here"):
+        missing.append("EXAM_USERNAME")
+    if PASSWORD in (None, "", "your_password_here"):
+        missing.append("EXAM_PASSWORD")
+
+    if missing:
+        print("❌ Missing credentials. Please set the following environment variables (or add them to a .env file):")
+        for k in missing:
+            print(f" - {k}")
+        print("See .env.template for an example. Exiting.")
         return
-    
+
     print("🚀 Starting ExamTopics AZ-305 Scraper...")
     print(f"📁 Output directory: {OUTPUT_DIR}")
     print(f"📄 Final PDF will be: {OUTPUT_DIR / FINAL_PDF}")
-    
+
     scraper = ExamTopicsScraper()
     success = await scraper.run()
-    
+
     if success:
         print("✅ Scraping completed successfully!")
     else:
@@ -358,15 +371,15 @@ async def main():
 
 
 if __name__ == "__main__":
-    # Install required packages if not present
+    # Do not perform automated package installation from the script.
+    # Instead, guide the user to install required packages so they can review/approve changes.
     try:
-        import playwright
-        import PyPDF2
+        import playwright  # type: ignore
+        import PyPDF2  # type: ignore
     except ImportError:
-        print("Installing required packages...")
-        os.system("pip install playwright PyPDF2")
-        os.system("playwright install chromium")
-        print("Packages installed. Please run the script again.")
-        exit(1)
-    
+        print("❌ Required packages are not installed.")
+        print("Install them with:")
+        print("\n    pip install -r requirements.txt\n    playwright install chromium\n")
+        raise SystemExit(1)
+
     asyncio.run(main())

@@ -1,0 +1,12 @@
+# Ignore environment files
+.env
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+
+# Output
+examtopics_output/
+
+# VS Code
+.vscode/
